@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 1, persist-credentials: false}
+      # What upstream's ci/docker/Dockerfile installs: the EK certificate fixtures call tpm2-tools, xxd and pwgen
+      - name: Test tools (as upstream's CI image)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends tpm2-tools xxd pwgen gcc libtspi-dev
       - name: Go (pinned, sha256 checked)
         run: |
           curl -fsSLo "$RUNNER_TEMP/go.tgz" "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz"
