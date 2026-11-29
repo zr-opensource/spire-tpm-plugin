@@ -1,0 +1,25 @@
+# The tpm plugin's server side, as SPIRE server pods load it: the spire chart's init-tpm-direct container copies
+# /app/tpm_attestor_server into the server's plugin volume (spire-server nodeAttestor.tpmDirect). Built only by
+# .github/workflows/zr-image.yml, never by hand. Upstream's Dockerfile is left as it is; this one pins its base images by
+# digest (Renovate keeps them current) and builds reproducibly, so the binary's sha256 (SPIRE's plugin_checksum) is the
+# same on every rebuild of a commit.
+#   BINARY: tpm_attestor_server (the server plugin) or tpm_attestor_agent / get_tpm_pubhash
+FROM docker.io/library/golang:1.27.4-alpine3.23@sha256:f70850ef6ce341e8b6427f677049145d63c0b7ce002d4d7e3d464828b1b96dcd AS build
+ARG BINARY=tpm_attestor_server
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -trimpath -ldflags='-s -w -buildid=' -o "/out/$BINARY" "./cmd/$BINARY" \
+ && cd /out && sha256sum "$BINARY" > "$BINARY.sha256"
+
+# Only the binary and its sha256: what CI exports to read the checksum before it labels the image
+FROM scratch AS binary
+COPY --from=build /out/ /
+
+# The chart's init container runs "sh -ec cp ...", so the image needs a shell: alpine, not scratch.
+FROM docker.io/library/alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+ARG BINARY=tpm_attestor_server
+WORKDIR /app
+COPY --from=build /out/ /app/
+USER 65532:65532
