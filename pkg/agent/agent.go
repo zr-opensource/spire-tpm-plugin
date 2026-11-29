@@ -47,12 +47,14 @@ type Plugin struct {
 }
 
 type Config struct {
-	trustDomain        string
-	PVE                PVEConfig `hcl:"pve"`
+	trustDomain string
+	PVE         PVEConfig `hcl:"pve"`
+	// TPMPath selects the TPM 2.0 character device (for example /dev/tpmrm1). Empty: the system's default TPM.
+	TPMPath string `hcl:"tpm_path"`
 }
 
 type PVEConfig struct {
-	Enabled         bool   `hcl:"enabled"`
+	Enabled bool `hcl:"enabled"`
 }
 
 func (p *Plugin) Configure(ctx context.Context, req *configv1.ConfigureRequest) (*configv1.ConfigureResponse, error) {
@@ -78,9 +80,9 @@ func (p *Plugin) Configure(ctx context.Context, req *configv1.ConfigureRequest) 
 }
 
 func (p *Plugin) Validate(ctx context.Context, req *configv1.ValidateRequest) (*configv1.ValidateResponse, error) {
-    // Return an empty response to indicate the config is valid,
-    // or implement actual validation logic here.
-    return &configv1.ValidateResponse{}, nil
+	// Return an empty response to indicate the config is valid,
+	// or implement actual validation logic here.
+	return &configv1.ValidateResponse{}, nil
 }
 
 func New() *Plugin {
@@ -150,7 +152,7 @@ func (p *Plugin) calculateResponse(ec *attest.EncryptedCredential, aikBytes []by
 	tpm := p.tpm
 	if tpm == nil {
 		var err error
-		tpm, err = attest.OpenTPM(&attest.OpenConfig{})
+		tpm, err = common.OpenTPM(p.tpmPath())
 		if err != nil {
 			return nil, fmt.Errorf("failed to connect to tpm: %v", err)
 		}
@@ -176,7 +178,7 @@ func (p *Plugin) generateAttestationData(ctx context.Context) (*common.Attestati
 	tpm := p.tpm
 	if tpm == nil {
 		var err error
-		tpm, err = attest.OpenTPM(&attest.OpenConfig{})
+		tpm, err = common.OpenTPM(p.tpmPath())
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to connect to tpm: %v", err)
 		}
@@ -259,4 +261,14 @@ func (p *Plugin) getConfig() *Config {
 	p.m.Lock()
 	defer p.m.Unlock()
 	return p.config
+}
+
+// tpmPath is the configured tpm_path, or "" (the default TPM) before Configure.
+func (p *Plugin) tpmPath() string {
+	p.m.Lock()
+	defer p.m.Unlock()
+	if p.config == nil {
+		return ""
+	}
+	return p.config.TPMPath
 }
