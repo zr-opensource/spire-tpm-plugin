@@ -1,0 +1,43 @@
+# zr-opensource fork CI: what the org ruleset requires ("ci"). Self-hosted runners via vars.CI_RUNS_ON.
+# Upstream's main.yaml (images to its own registry on tags) is not used in this fork.
+name: zr-ci
+on:
+  pull_request:
+  push: {branches: [master]}
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: "zr-ci-${{ github.ref }}", cancel-in-progress: true}
+jobs:
+  test:
+    name: Build, vet, test (one package at a time)
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}
+    timeout-minutes: 30
+    env:
+      GO_VERSION: "1.27.4"
+      GO_SHA256: 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 1, persist-credentials: false}
+      - name: Go (pinned, sha256 checked)
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/go.tgz" "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz"
+          echo "${GO_SHA256}  $RUNNER_TEMP/go.tgz" | sha256sum -c -
+          rm -rf "$RUNNER_TEMP/go"; tar -xzf "$RUNNER_TEMP/go.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
+          echo "GOPATH=$RUNNER_TEMP/gopath" >> "$GITHUB_ENV"; echo "GOCACHE=$RUNNER_TEMP/gocache" >> "$GITHUB_ENV"
+      - name: Build
+        run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/bin/" ./cmd/...
+      - name: Vet
+        run: go vet ./pkg/... ./cmd/...
+      # -p 1: the TPM simulator tests can hang when packages run in parallel (seen on upstream v1.11.3 too)
+      - name: Test
+        run: go test -p 1 -timeout 15m ./pkg/... ./cmd/...
+  ci:
+    if: always()
+    needs: [test]
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env: {NEEDS: "${{ toJSON(needs) }}"}
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
