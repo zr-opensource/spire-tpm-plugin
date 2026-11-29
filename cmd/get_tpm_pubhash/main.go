@@ -18,16 +18,19 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"log"
-	"os"
 
 	"github.com/bloomberg/spire-tpm-plugin/pkg/common"
 	"github.com/google/go-attestation/attest"
 )
 
 func main() {
-	tpm, err := attest.OpenTPM(&attest.OpenConfig{})
+	tpmPath := flag.String("tpm-path", "", "TPM 2.0 character device, for example /dev/tpmrm1 (default: the system's TPM)")
+	verbose := flag.Bool("verbose", false, "also print the EK certificate or public key")
+	flag.Parse()
+	tpm, err := common.OpenTPM(*tpmPath)
 	if err != nil {
 		log.Fatalln(err)
 	}
@@ -37,7 +40,7 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	if nArgs := len(os.Args[1:]); nArgs > 0 && os.Args[1] == "--verbose" {
+	if *verbose {
 		if err = printTpmVerboseDetails(tpm); err != nil {
 			log.Fatalln(err)
 		}
