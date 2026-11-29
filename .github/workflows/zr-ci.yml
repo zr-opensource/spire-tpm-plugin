@@ -1,4 +1,5 @@
-# zr-opensource fork CI: what the org ruleset requires ("ci"). Self-hosted runners via vars.CI_RUNS_ON.
+# zr-opensource fork CI: what the org ruleset requires ("ci"). vars.CI_RUNS_ON is visible to private repositories
+# only; this fork is public, so it falls back to GitHub-hosted ubuntu-latest.
 # Upstream's main.yaml (images to its own registry on tags) is not used in this fork.
 name: zr-ci
 on:
@@ -10,7 +11,7 @@ concurrency: {group: "zr-ci-${{ github.ref }}", cancel-in-progress: true}
 jobs:
   test:
     name: Build, vet, test (one package at a time)
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     env:
       GO_VERSION: "1.27.4"
@@ -35,7 +36,7 @@ jobs:
   ci:
     if: always()
     needs: [test]
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Every job passed
